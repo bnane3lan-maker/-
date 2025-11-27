@@ -3,92 +3,183 @@
 <head>
 <meta charset="UTF-8">
 <title>استيراد المنظومة</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ⭐ تم إضافة هذا السطر لربط ملف التنسيق -->
 <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-<h2>استيراد نسخة احتياطية</h2>
+<!-- حماية الصفحة: يجب أن يكون المستخدم مسجلاً للدخول -->
+<script>
+if (localStorage.getItem("loggedIn") !== "yes") location.href = "login.html";
+var currentUser = JSON.parse(localStorage.getItem("currentUser"));
+</script>
 
-<input type="file" id="backupFile">
-<button onclick="importSystem()">استيراد</button>
+<!-- الهيدر لتوحيد شكل الصفحات -->
+<header class="site-header">
+  <div class="header-inner">
+    <img src="500096482_683111491124982_5340578279820277879_n.jpg" class="logo">
+    <div class="title-area">
+      <div class="faculty-name">كلية الدعوة وأصول الدين</div>
+      <div class="system-name">منظومة الأرشفة الإلكترونية</div>
+    </div>
+    <nav class="top-nav">
+      <a href="index.html" class="nav-btn">الرئيسية</a>
+      <a href="add.html" class="nav-btn">إضافة ملف</a>
+      <script>
+      if (currentUser.role === "admin") {
+        document.write(`
+          <a href="users.html" class="nav-btn">إدارة المستخدمين</a>
+          <a href="logs.html" class="nav-btn">السجل</a>
+          <a href="import.html" class="nav-btn active">استيراد المنظومة</a>
+          <button class="nav-btn" onclick="exportFullSystem()">📦 تصدير المنظومة</button>
+          <a href="settings.html" class="nav-btn">الإعدادات</a>
+        `);
+      }
+      </script>
+      <button class="nav-btn" onclick="toggleTheme()">🌓 وضع الخلفية</button>
+      <button class="nav-btn" onclick="logout()">خروج</button>
+    </nav>
+  </div>
+</header>
 
-<div id="status"></div>
+<main class="content">
+<div class="container" style="max-width: 700px; margin: 40px auto;">
 
+  <h2>📥 استيراد نسخة احتياطية</h2>
+  <p>اختر ملف النسخة الاحتياطية (`.zip`) الذي قمت بتصديره مسبقاً. سيتم حذف جميع البيانات الحالية واستبدالها بالبيانات الموجودة في الملف.</p>
+
+  <input type="file" id="zipFile" accept=".zip" style="margin-top: 20px;">
+  <button class="btn" onclick="importSystem()" style="width:100%; margin-top:10px;">ابدأ الاستيراد</button>
+
+  <div id="status" style="margin-top: 20px; padding: 15px; border-radius: 8px; background: #333; min-height: 50px;"></div>
+
+</div>
+</main>
+
+<footer class="site-footer">
+© كلية الدعوة وأصول الدين
+</footer>
+
+<!-- مكتبة JSZip لمعالجة الملفات المضغوطة -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<!-- الكود البرمجي الخاص بالاستيراد (النسخة المحسّنة) -->
 <script>
 async function importSystem() {
   let file = document.getElementById("zipFile").files[0];
   if (!file) {
-    alert("يرجى اختيار ملف النسخة الاحتياطية");
+    alert("يرجى اختيار ملف النسخة الاحتياطية (ملف ZIP)");
     return;
   }
 
-  document.getElementById("status").innerHTML = "⏳ جارِ التحميل...";
+  if (!confirm("هل أنت متأكد؟ سيتم حذف جميع البيانات الحالية واستبدالها بالبيانات الجديدة.")) {
+      return;
+  }
 
-  let zip = await JSZip.loadAsync(file);
+  const statusDiv = document.getElementById("status");
+  statusDiv.innerHTML = "⏳ جارِ التحميل وفك ضغط الملف...";
 
-  // استرجاع المستخدمين
-  let usersText = await zip.file("users.json").async("text");
-  localStorage.setItem("users", usersText);
+  try {
+    let zip = await JSZip.loadAsync(file);
 
-  // استرجاع الإعدادات إذا موجودة
-  if (zip.file("settings.json"))
-    localStorage.setItem("settings", await zip.file("settings.json").async("text"));
-
-  // استرجاع documents.json
-  let docsText = await zip.file("documents.json").async("text");
-  let docsList = JSON.parse(docsText);
-
-  // حذف قاعدة البيانات القديمة
-  let del = indexedDB.deleteDatabase("ArchiveDB");
-  await new Promise(res => del.onsuccess = res);
-
-  // إعادة إنشاء DB
-  let openReq = indexedDB.open("ArchiveDB", 1);
-  let db = await new Promise(res => {
-    openReq.onupgradeneeded = e => {
-      let db = e.target.result;
-      let s = db.createObjectStore("documents", { keyPath: "id", autoIncrement: true });
-      s.createIndex("title", "title");
-      s.createIndex("keywords", "keywords");
-    };
-    openReq.onsuccess = e => res(e.target.result);
-  });
-
-  let failures = [];
-
-  for (let d of docsList) {
-    let pdfEntry = zip.file("pdf/" + d.fileName);
-
-    if (!pdfEntry) {
-      failures.push(d.fileName);
-      continue;
+    const requiredFiles = ["users.json", "documents.json"];
+    for (const f of requiredFiles) {
+        if (!zip.file(f)) {
+            throw new Error(`ملف النسخة الاحتياطية تالف أو غير مكتمل. الملف المفقود: ${f}`);
+        }
     }
 
-    let pdfBlob = await pdfEntry.async("blob");
-
-    let tx = db.transaction("documents", "readwrite");
-    tx.objectStore("documents").add({
-      title: d.title,
-      keywords: d.keywords,
-      date: d.date,
-      file: pdfBlob,
-      fileName: d.fileName
+    statusDiv.innerHTML = "⏳ البيانات صالحة. جارِ حذف قاعدة البيانات القديمة...";
+    
+    let del = indexedDB.deleteDatabase("ArchiveDB");
+    await new Promise((resolve, reject) => {
+        del.onsuccess = resolve;
+        del.onerror = (e) => reject("فشل حذف قاعدة البيانات القديمة: " + e.target.error);
     });
 
-    await new Promise(r => tx.oncomplete = r);
-  }
+    statusDiv.innerHTML = "⏳ جارِ إنشاء قاعدة بيانات جديدة واستعادة البيانات...";
 
-  if (failures.length > 0) {
-    document.getElementById("status").innerHTML =
-      "⚠ تمت الاستعادة مع ملاحظات:<br>" +
-      "ملفات PDF التالية لم يتم العثور عليها داخل ZIP:<br>" +
-      failures.join("<br>");
-  } else {
-    document.getElementById("status").innerHTML = "✅ تمت الاستعادة بنجاح!";
+    let openReq = indexedDB.open("ArchiveDB", 1);
+    let db = await new Promise((resolve, reject) => {
+      openReq.onupgradeneeded = e => {
+        let db = e.target.result;
+        if (!db.objectStoreNames.contains("documents")) {
+            let s = db.createObjectStore("documents", { keyPath: "id" }); // لا تستخدم autoIncrement هنا
+            s.createIndex("title", "title");
+            s.createIndex("keywords", "keywords");
+        }
+      };
+      openReq.onsuccess = e => resolve(e.target.result);
+      openReq.onerror = e => reject("فشل إنشاء قاعدة البيانات الجديدة: " + e.target.error);
+    });
+
+    let usersText = await zip.file("users.json").async("text");
+    localStorage.setItem("users", usersText);
+
+    if (zip.file("settings.json")) {
+      localStorage.setItem("settings", await zip.file("settings.json").async("text"));
+    }
+    
+    if (zip.file("logs.json")) {
+      localStorage.setItem("logs", await zip.file("logs.json").async("text"));
+    }
+
+    let docsText = await zip.file("documents.json").async("text");
+    let docsList = JSON.parse(docsText);
+    let failures = [];
+
+    const tx = db.transaction("documents", "readwrite");
+    const store = tx.objectStore("documents");
+
+    for (let d of docsList) {
+      let pdfEntry = zip.file("pdf/" + d.fileName);
+      if (!pdfEntry) {
+        failures.push(d.fileName);
+        continue;
+      }
+      let pdfBlob = await pdfEntry.async("blob");
+      store.add({
+        id: d.id,
+        title: d.title,
+        keywords: d.keywords,
+        date: d.date,
+        file: new File([pdfBlob], d.fileName, { type: "application/pdf" })
+      });
+    }
+
+    await new Promise(r => tx.oncomplete = r);
+
+    if (failures.length > 0) {
+      statusDiv.innerHTML =
+        "⚠ تمت الاستعادة مع وجود ملاحظات:<br>" +
+        "ملفات PDF التالية لم يتم العثور عليها داخل ملف ZIP:<br>" +
+        failures.join("<br>");
+    } else {
+      statusDiv.innerHTML = "✅ تمت استعادة النظام بنجاح! يرجى تسجيل الخروج ثم الدخول مجدداً لتحديث القوائم.";
+    }
+
+  } catch (error) {
+      console.error("فشل الاستيراد:", error);
+      statusDiv.innerHTML = `❌ فشلت عملية الاستيراد: ${error.message}`;
   }
 }
+
+// الدوال المساعدة للثيم وتسجيل الخروج
+function toggleTheme() {
+  let t = localStorage.getItem("theme") || "dark";
+  localStorage.setItem("theme", t === "dark" ? "light" : "dark");
+  applyTheme();
+}
+function applyTheme() {
+  document.body.setAttribute("data-theme", localStorage.getItem("theme") || "dark");
+}
+function logout() {
+  localStorage.removeItem("loggedIn");
+  location.href = "login.html";
+}
+applyTheme(); // تطبيق الثيم عند تحميل الصفحة
 </script>
 
 </body>
