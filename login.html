@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>تسجيل الدخول – نظام الأرشفة</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+
+<style>
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+
+.login-box {
+  width: 380px;
+  padding: 25px;
+  background: var(--card-bg);
+  border: 2px solid #f4c300;
+  border-radius: 15px;
+  box-shadow: 0 0 15px rgba(0,0,0,0.4);
+}
+
+.login-box h2 {
+  text-align: center;
+  color: #f4c300;
+  margin-bottom: 20px;
+}
+
+.login-box input {
+  width: 100%;
+  padding: 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  border: 1px solid #aaa;
+}
+
+.login-box button {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f4c300;
+  color: black;
+  font-weight: bold;
+  font-size: 16px;
+}
+
+#msg {
+  margin-top: 10px;
+  text-align: center;
+  color: #ff4444;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="login-box">
+  <h2>تسجيل الدخول</h2>
+
+  <input type="text" id="username" placeholder="اسم المستخدم">
+  <input type="password" id="password" placeholder="كلمة المرور">
+
+  <button onclick="login()">دخول</button>
+
+  <div id="msg"></div>
+</div>
+
+<script>
+// ====================================================
+//  إنشاء مدير افتراضي إذا لم يوجد أي مدير في النظام
+// ====================================================
+let allUsers = JSON.parse(localStorage.getItem("users") || "[]");
+let adminExists = allUsers.some(u => u.role === "admin");
+
+if (!adminExists) {
+  allUsers.push({
+    username: "admin",
+    password: "12345",
+    role: "admin"
+  });
+  localStorage.setItem("users", JSON.stringify(allUsers));
+}
+
+// ====================================================
+//  تسجيل الدخول
+// ====================================================
+function login() {
+
+  let u = document.getElementById("username").value.trim();
+  let p = document.getElementById("password").value.trim();
+  let msg = document.getElementById("msg");
+
+  let limitEnabled = localStorage.getItem("limitAttempts") === "yes";
+
+  let logs = JSON.parse(localStorage.getItem("logs") || "[]");
+
+  if (limitEnabled && localStorage.getItem("lock") === "1") {
+    msg.textContent = "🚫 النظام مقفل بسبب محاولات خاطئة كثيرة.";
+    return;
+  }
+
+  let users = JSON.parse(localStorage.getItem("users") || "[]");
+  let user = users.find(x => x.username === u && x.password === p);
+
+  if (user) {
+
+    logs.push({
+      user: u,
+      success: true,
+      time: new Date().toLocaleString()
+    });
+    localStorage.setItem("logs", JSON.stringify(logs));
+
+    localStorage.removeItem("fails");
+    localStorage.removeItem("lock");
+
+    localStorage.setItem("loggedIn", "yes");
+    localStorage.setItem("currentUser", JSON.stringify(user));
+
+    location.href = "index.html";
+    return;
+  }
+
+  logs.push({
+    user: u,
+    success: false,
+    time: new Date().toLocaleString()
+  });
+  localStorage.setItem("logs", JSON.stringify(logs));
+
+  if (!limitEnabled) {
+    msg.textContent = "❌ بيانات الدخول غير صحيحة.";
+    return;
+  }
+
+  let fails = Number(localStorage.getItem("fails") || "0") + 1;
+  localStorage.setItem("fails", fails);
+
+  if (fails >= 5) {
+    localStorage.setItem("lock", "1");
+    msg.textContent = "🚫 تم قفل النظام بعد 5 محاولات خاطئة.";
+  } else {
+    msg.textContent = "❌ بيانات الدخول غير صحيحة.";
+  }
+}
+
+// ====================================================
+//  تطبيق الثيم
+// ====================================================
+function applyTheme() {
+  let theme = localStorage.getItem("theme") || "dark";
+  document.body.setAttribute("data-theme", theme);
+}
+applyTheme();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>استيراد المنظومة</title>
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<h2>استيراد نسخة احتياطية</h2>
+
+<input type="file" id="backupFile">
+<button onclick="importSystem()">استيراد</button>
+
+<div id="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+async function importSystem() {
+  let file = document.getElementById("zipFile").files[0];
+  if (!file) {
+    alert("يرجى اختيار ملف النسخة الاحتياطية");
+    return;
+  }
+
+  document.getElementById("status").innerHTML = "⏳ جارِ التحميل...";
+
+  let zip = await JSZip.loadAsync(file);
+
+  // استرجاع المستخدمين
+  let usersText = await zip.file("users.json").async("text");
+  localStorage.setItem("users", usersText);
+
+  // استرجاع الإعدادات إذا موجودة
+  if (zip.file("settings.json"))
+    localStorage.setItem("settings", await zip.file("settings.json").async("text"));
+
+  // استرجاع documents.json
+  let docsText = await zip.file("documents.json").async("text");
+  let docsList = JSON.parse(docsText);
+
+  // حذف قاعدة البيانات القديمة
+  let del = indexedDB.deleteDatabase("ArchiveDB");
+  await new Promise(res => del.onsuccess = res);
+
+  // إعادة إنشاء DB
+  let openReq = indexedDB.open("ArchiveDB", 1);
+  let db = await new Promise(res => {
+    openReq.onupgradeneeded = e => {
+      let db = e.target.result;
+      let s = db.createObjectStore("documents", { keyPath: "id", autoIncrement: true });
+      s.createIndex("title", "title");
+      s.createIndex("keywords", "keywords");
+    };
+    openReq.onsuccess = e => res(e.target.result);
+  });
+
+  let failures = [];
+
+  for (let d of docsList) {
+    let pdfEntry = zip.file("pdf/" + d.fileName);
+
+    if (!pdfEntry) {
+      failures.push(d.fileName);
+      continue;
+    }
+
+    let pdfBlob = await pdfEntry.async("blob");
+
+    let tx = db.transaction("documents", "readwrite");
+    tx.objectStore("documents").add({
+      title: d.title,
+      keywords: d.keywords,
+      date: d.date,
+      file: pdfBlob,
+      fileName: d.fileName
+    });
+
+    await new Promise(r => tx.oncomplete = r);
+  }
+
+  if (failures.length > 0) {
+    document.getElementById("status").innerHTML =
+      "⚠ تمت الاستعادة مع ملاحظات:<br>" +
+      "ملفات PDF التالية لم يتم العثور عليها داخل ZIP:<br>" +
+      failures.join("<br>");
+  } else {
+    document.getElementById("status").innerHTML = "✅ تمت الاستعادة بنجاح!";
+  }
+}
+</script>
+
+</body>
+</html>

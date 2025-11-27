@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>إعدادات النظام</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<style>
+
+/* تخصيص شكل صفحة الإعدادات */
+body[data-theme="dark"] .settings-section {
+  background: #2f2f2f;
+  border: 2px solid #f4c300;
+}
+
+body[data-theme="light"] .settings-section {
+  background: #ffffff;
+  border: 2px solid #f4c300;
+}
+
+.settings-section {
+  box-shadow: 0 0 10px rgba(0,0,0,0.2);
+}
+
+.settings-section h3 {
+  color: #f4c300;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #555;
+  margin-bottom: 15px;
+}
+
+.settings-section button {
+  margin-top: 10px;
+  width: 100%;
+  padding: 12px;
+}
+
+.info-box {
+  font-size: 14px;
+}
+
+
+.settings-section {
+  margin-bottom: 35px;
+  padding: 20px;
+  border-radius: 12px;
+  border: 2px solid #f4c300;
+}
+
+.settings-section h3 {
+  margin-bottom: 12px;
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.settings-section label {
+  display: block;
+  margin: 10px 0 4px;
+}
+
+.settings-section input,
+.settings-section select {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
+.info-box {
+  background: #2a2a2a;
+  padding: 12px;
+  border-radius: 8px;
+  margin-top: 10px;
+  border: 1px solid #444;
+  color: #f4c300;
+}
+</style>
+</head>
+
+<body>
+
+<script>
+// حماية الصفحة
+if (localStorage.getItem("loggedIn") !== "yes") location.href = "login.html";
+
+var currentUser = JSON.parse(localStorage.getItem("currentUser"));
+if (currentUser.role !== "admin") {
+    alert("غير مسموح بالدخول إلا للمدير");
+    location.href = "index.html";
+}
+</script>
+
+<header class="site-header">
+  <div class="header-inner">
+
+    <img src="500096482_683111491124982_5340578279820277879_n.jpg" class="logo">
+
+    <div class="title-area">
+      <div class="faculty-name">كلية الدعوة وأصول الدين</div>
+      <div class="system-name">إعدادات المنظومة</div>
+    </div>
+
+    <nav class="top-nav">
+      <a href="index.html" class="nav-btn">الرئيسية</a>
+      <script>
+      if (currentUser.role === "admin") {
+        document.write(`
+          <a href="users.html" class="nav-btn">إدارة المستخدمين</a>
+          <a href="logs.html" class="nav-btn">السجل</a>
+          <a href="import.html" class="nav-btn">استيراد المنظومة</a>
+          <button class="nav-btn" onclick="exportFullSystem()">📦 تصدير المنظومة</button>
+        `);
+        document.write(`<a href="settings.html" class="nav-btn">الإعدادات</a>`);     
+ }
+      </script>
+      <button class="nav-btn" onclick="toggleTheme()">🌓 وضع الخلفية</button>
+      <button class="nav-btn" onclick="logout()">خروج</button>
+    </nav>
+
+  </div>
+</header>
+
+<main class="content">
+
+<div class="container">
+
+<!-- ============================
+   1) إعدادات الثيم
+============================ -->
+<div class="settings-section">
+  <h3>🎨 إعدادات الثيم</h3>
+
+  <label>اختيار اللون الرئيسي:</label>
+  <select id="mainColor">
+    <option value="gold">ذهبي</option>
+    <option value="blue">أزرق</option>
+    <option value="green">أخضر</option>
+    <option value="red">أحمر</option>
+    <option value="purple">بنفسجي</option>
+  </select>
+
+  <label>حجم الخط:</label>
+  <select id="fontSize">
+    <option value="14px">صغير</option>
+    <option value="16px">عادي</option>
+    <option value="18px">كبير</option>
+  </select>
+
+  <button class="btn" onclick="saveTheme()">💾 حفظ الثيم</button>
+</div>
+
+<!-- ============================
+   2) إعدادات الواجهة
+============================ -->
+<div class="settings-section">
+  <h3>🖥️ إعدادات الواجهة</h3>
+
+  <label>طريقة عرض النتائج:</label>
+  <select id="viewMode">
+    <option value="grid">شبكة (Grid)</option>
+    <option value="list">قائمة (List)</option>
+  </select>
+
+  <label>عدد العناصر في كل صفحة:</label>
+  <input type="number" id="pageLimit" min="5" value="20">
+
+  <button class="btn" onclick="saveInterface()">💾 حفظ إعدادات الواجهة</button>
+</div>
+
+<!-- ============================
+   3) إعدادات البحث
+============================ -->
+<div class="settings-section">
+  <h3>🔍 إعدادات البحث</h3>
+
+  <label>نوع البحث:</label>
+  <select id="searchMode">
+    <option value="instant">بحث مباشر</option>
+    <option value="button">بحث عند الضغط على زر</option>
+  </select>
+
+  <label>
+    <input type="checkbox" id="searchKeywords"> تضمين الكلمات المفتاحية في البحث
+  </label>
+
+  <button class="btn" onclick="saveSearch()">💾 حفظ إعدادات البحث</button>
+</div>
+
+
+<!-- ============================
+   3.5) إعدادات تسجيل الدخول
+============================= -->
+<div class="settings-section">
+  <h3>🔐 إعدادات تسجيل الدخول</h3>
+
+  <label>
+    <input type="checkbox" id="limitAttemptsToggle"> تفعيل الحماية بعدد محاولات الدخول (3 محاولات فقط)
+  </label>
+
+  <button class="btn" onclick="saveLoginSettings()">💾 حفظ إعدادات تسجيل الدخول</button>
+</div>
+
+
+<!-- ============================
+   4) إعدادات المستخدمين
+============================ -->
+<div class="settings-section">
+  <h3>👥 إعدادات المستخدمين</h3>
+
+  <label>السماح للمشرف بإضافة مستخدمين:</label>
+  <select id="modPermissions">
+    <option value="no">لا</option>
+    <option value="yes">نعم</option>
+  </select>
+
+  <label>حد أدنى لطول كلمة المرور:</label>
+  <input type="number" id="passLength" min="4" value="5">
+
+  <button class="btn" onclick="saveUsersSettings()">💾 حفظ إعدادات المستخدمين</button>
+</div>
+
+<!-- ============================
+   5) إعدادات الملفات
+============================ -->
+<div class="settings-section">
+  <h3>📄 إعدادات الملفات</h3>
+
+  <label>نوع الملفات المسموح بها:</label>
+  <select id="fileTypes">
+    <option value="pdf">PDF فقط</option>
+    <option value="all">جميع الأنواع</option>
+  </select>
+
+  <label>الحد الأعلى لحجم الملف (MB):</label>
+  <input type="number" id="maxFileSize" value="20">
+
+  <button class="btn" onclick="saveFilesSettings()">💾 حفظ إعدادات الملفات</button>
+</div>
+
+<!-- ============================
+   6) النسخ الاحتياطي والاستعادة
+============================ -->
+<div class="settings-section">
+  <h3>💾 النسخ الاحتياطي</h3>
+
+  <label>
+    <input type="checkbox" id="autoBackup"> تفعيل النسخ الاحتياطي عند تسجيل الخروج
+  </label>
+
+  <button class="btn" onclick="exportFullSystem()">📦 إنشاء نسخة احتياطية الآن</button>
+</div>
+
+<!-- ============================
+   7) مسح النظام بالكامل
+============================ -->
+<div class="settings-section">
+  <h3 style="color:#ff4444;">⚠ مسح النظام</h3>
+
+  <p>هذا الخيار خطير — سيحذف جميع الملفات والمستخدمين.</p>
+
+  <button class="btn btn-delete" onclick="resetSystem()">🗑️ مسح النظام بالكامل</button>
+</div>
+
+<!-- ============================
+   8) معلومات النظام
+============================ -->
+<div class="settings-section">
+  <h3>ℹ معلومات النظام</h3>
+
+  <div class="info-box" id="systemInfo"></div>
+</div>
+
+</div>
+
+</main>
+
+<footer class="site-footer">
+© كلية الدعوة وأصول الدين
+</footer>
+
+<script>
+// ===================
+//  حفظ إعدادات الثيم
+// ===================
+function saveTheme() {
+  let color = document.getElementById("mainColor").value;
+  let size = document.getElementById("fontSize").value;
+
+  localStorage.setItem("mainColor", color);
+  localStorage.setItem("fontSize", size);
+
+  alert("تم حفظ الثيم");
+}
+
+// ===================
+//  إعدادات الواجهة
+// ===================
+function saveInterface() {
+  localStorage.setItem("viewMode", document.getElementById("viewMode").value);
+  localStorage.setItem("pageLimit", document.getElementById("pageLimit").value);
+  alert("تم حفظ إعدادات الواجهة");
+}
+
+// ===================
+//  إعدادات البحث
+// ===================
+function saveSearch() {
+  localStorage.setItem("searchMode", document.getElementById("searchMode").value);
+  localStorage.setItem("searchKeywords", document.getElementById("searchKeywords").checked);
+  alert("تم حفظ إعدادات البحث");
+}
+
+// ===================
+//  إعدادات المستخدمين
+// ===================
+function saveUsersSettings() {
+  localStorage.setItem("modPermissions", document.getElementById("modPermissions").value);
+  localStorage.setItem("passLength", document.getElementById("passLength").value);
+  alert("تم حفظ إعدادات المستخدمين");
+}
+
+// ===================
+//  إعدادات الملفات
+// ===================
+function saveFilesSettings() {
+  localStorage.setItem("fileTypes", document.getElementById("fileTypes").value);
+  localStorage.setItem("maxFileSize", document.getElementById("maxFileSize").value);
+  alert("تم حفظ إعدادات الملفات");
+}
+
+// ===================
+//  مسح النظام بالكامل
+// ===================
+function resetSystem() {
+  if (!confirm("⚠ هل أنت متأكد من مسح النظام بالكامل؟")) return;
+
+  localStorage.clear();
+
+  let dbReq = indexedDB.deleteDatabase("ArchiveDB");
+  dbReq.onsuccess = function() {
+    alert("تم مسح النظام بالكامل!");
+    location.href = "login.html";
+  };
+}
+
+// ===================
+//  معلومات النظام
+// ===================
+function loadSystemInfo() {
+  let info = `
+    <b>متصفح:</b> ${navigator.userAgent} <br>
+    <b>لغة:</b> ${navigator.language} <br>
+    <b>منطقة زمنية:</b> ${Intl.DateTimeFormat().resolvedOptions().timeZone} <br>
+    <b>عدد المستخدمين:</b> ${(JSON.parse(localStorage.getItem("users")) || []).length} <br>
+  `;
+
+  document.getElementById("systemInfo").innerHTML = info;
+}
+
+loadSystemInfo();
+
+// ===================
+// الثيم العام
+// ===================
+function applyTheme() {
+  let theme = localStorage.getItem("theme") || "dark";
+  document.body.setAttribute("data-theme", theme);
+}
+applyTheme();
+
+function toggleTheme() {
+  let theme = localStorage.getItem("theme") || "dark";
+  theme = theme === "dark" ? "light" : "dark";
+  localStorage.setItem("theme", theme);
+  applyTheme();
+}
+
+// ===================
+// تسجيل خروج
+// ===================
+function logout() {
+  localStorage.removeItem("loggedIn");
+  location.href = "login.html";
+}
+
+// ===================
+//  إعدادات تسجيل الدخول
+// ===================
+function saveLoginSettings() {
+  let enabled = document.getElementById("limitAttemptsToggle").checked;
+  localStorage.setItem("limitAttempts", enabled ? "yes" : "no");
+  alert("تم حفظ إعدادات تسجيل الدخول");
+}
+
+function loadLoginSettings() {
+  let enabled = localStorage.getItem("limitAttempts") === "yes";
+  document.getElementById("limitAttemptsToggle").checked = enabled;
+}
+loadLoginSettings();
+
+
+</script>
+
+</body>
+</html>

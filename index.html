@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>نظام الأرشفة – الرئيسية</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+
+<style>
+/* شريط التقدم للتصدير */
+#exportProgress {
+  width: 100%;
+  height: 10px;
+  background: #333;
+  border-radius: 6px;
+  overflow: hidden;
+  display: none;
+  margin-top: 10px;
+}
+#exportBar {
+  height: 100%;
+  width: 0%;
+  background: #f4c300;
+}
+
+/* نتائج البحث */
+.results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+}
+
+/* بطاقة نتيجة */
+.card {
+  background: #fff;
+  border: 1px solid #f4c300;
+  padding: 15px;
+  border-radius: 12px;
+  width: 260px;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.08);
+}
+
+/* مربع البحث */
+#searchInput {
+    width: 100%;
+    padding: 14px;
+    font-size: 18px;
+    border: 2px solid var(--yellow);
+    border-radius: 10px;
+    margin: 20px 0;
+    box-sizing: border-box;
+}
+</style>
+</head>
+
+<body>
+
+<script>
+// حماية الصفحة وتعريف المستخدم الحالي
+if (localStorage.getItem("loggedIn") !== "yes")
+    location.href = "login.html";
+
+var currentUser = JSON.parse(localStorage.getItem("currentUser"));
+</script>
+
+<header class="site-header">
+  <div class="header-inner">
+
+    <img src="500096482_683111491124982_5340578279820277879_n.jpg" class="logo">
+
+    <div class="title-area">
+      <div class="faculty-name">كلية الدعوة وأصول الدين</div>
+      <div class="system-name">منظومة الأرشفة الإلكترونية</div>
+    </div>
+
+    <nav class="top-nav">
+
+      <a href="index.html" class="nav-btn">الرئيسية</a>
+      <a href="add.html" class="nav-btn">إضافة ملف</a>
+
+      <script>
+      if (currentUser.role === "admin") {
+        document.write(`
+          <a href="users.html" class="nav-btn">إدارة المستخدمين</a>
+          <a href="logs.html" class="nav-btn">السجل</a>
+          <a href="import.html" class="nav-btn">استيراد المنظومة</a>
+          <button class="nav-btn" onclick="exportFullSystem()">📦 تصدير المنظومة</button>
+
+        <div id="exportProgress">
+          <div id="exportBar"></div>
+        </div>
+        `);
+
+        document.write(`<a href="settings.html" class="nav-btn">الإعدادات</a>`);
+      }
+      </script>
+
+      <button class="nav-btn" onclick="toggleTheme()">🌓 وضع الخلفية</button>
+      <button class="nav-btn" onclick="logout()">خروج</button>
+
+    </nav>
+
+  </div>
+</header>
+
+<main class="content">
+
+<div class="container">
+
+  <h2>البحث في الملفات</h2>
+
+  <input type="text" id="searchInput"
+         placeholder="ابحث بالعنوان أو الكلمات المفتاحية"
+         oninput="search()">
+
+  <div id="results" class="results"></div>
+
+</div>
+
+</main>
+
+<footer class="site-footer">
+© كلية الدعوة وأصول الدين
+</footer>
+
+
+<!-- =======================================================
+     قاعدة البيانات
+======================================================= -->
+<script>
+let db;
+
+let openDB = indexedDB.open("ArchiveDB", 1);
+
+openDB.onupgradeneeded = function(e) {
+  db = e.target.result;
+
+  if (!db.objectStoreNames.contains("documents")) {
+    let store = db.createObjectStore("documents", { keyPath:"id", autoIncrement:true });
+    store.createIndex("title", "title");
+    store.createIndex("keywords", "keywords");
+  }
+};
+
+openDB.onsuccess = e => {
+  db = e.target.result;
+  search();   // ← مهم: تحميل النتائج فورًا
+};
+
+
+
+/* ======================================================
+   البحث
+====================================================== */
+function search() {
+
+  let text = document.getElementById("searchInput").value.trim();
+  let container = document.getElementById("results");
+  container.innerHTML = "";
+
+  let tx = db.transaction("documents", "readonly");
+  let store = tx.objectStore("documents");
+
+  store.openCursor().onsuccess = function(e) {
+    let cursor = e.target.result;
+
+    if (cursor) {
+      let v = cursor.value;
+
+      let match =
+        v.title.includes(text) ||
+        v.keywords.includes(text);
+
+      if (text === "" || match) {
+
+        let card = `
+          <div class="card">
+            <b>${v.title}</b><br>
+
+            <small>${v.keywords}</small><br><br>
+
+            <small>${v.date}</small><br><br>
+
+<button onclick="openFile(${v.id})" class="btn">
+  فتح الملف
+</button>
+
+${
+  currentUser.role === "admin"
+  ? `
+    <button onclick="editFile(${v.id})" class="btn btn-edit">تعديل</button>
+    <button onclick="deleteFile(${v.id})" class="btn btn-delete">حذف</button>
+    `
+  : ""
+}
+          </div>
+        `;
+
+        container.innerHTML += card;
+      }
+
+      cursor.continue();
+    }
+  };
+}
+
+
+
+/* ======================================================
+   فتح ملف
+====================================================== */
+function openFile(id) {
+  let tx = db.transaction("documents", "readonly");
+  let store = tx.objectStore("documents");
+
+  let req = store.get(id);
+
+  req.onsuccess = function() {
+    let file = req.result.file;
+    let url = URL.createObjectURL(file);
+    window.open(url, "_blank");
+  };
+}
+
+function editFile(id) {
+  location.href = "edit.html?id=" + id;
+}
+
+/* ======================================================
+   تعديل ملف
+====================================================== */
+
+{
+  currentUser.role === "admin"
+  ? `
+    <button onclick="editFile(${v.id})" class="btn btn-edit">تعديل</button>
+    `
+  : ""
+}
+
+
+/* ======================================================
+   حذف ملف
+====================================================== */
+function deleteFile(id) {
+
+  if (!confirm("هل أنت متأكد من الحذف؟")) return;
+
+  let tx = db.transaction("documents", "readwrite");
+  tx.objectStore("documents").delete(id);
+
+  tx.oncomplete = () => search();
+}
+
+
+
+/* ======================================================
+   تصدير النظام
+====================================================== */
+/* ======================================================
+   تصدير النظام (نسخة محسّنة)
+====================================================== */
+async function exportFullSystem() {
+    const statusDiv = document.getElementById('status') || { innerHTML: '' }; // عنصر لعرض الحالة
+    statusDiv.innerHTML = "⏳ بدأت عملية التصدير...";
+    console.log("بدأت عملية التصدير...");
+
+    try {
+        // 1. فتح اتصال بقاعدة البيانات
+        const db = await new Promise((resolve, reject) => {
+            const openReq = indexedDB.open("ArchiveDB", 1);
+            openReq.onsuccess = e => resolve(e.target.result);
+            openReq.onerror = e => reject("فشل فتح قاعدة البيانات: " + e.target.error);
+        });
+
+        // 2. جلب جميع الملفات من IndexedDB
+        statusDiv.innerHTML = "⏳ جارِ تجميع بيانات الملفات...";
+        console.log("جارِ تجميع بيانات الملفات...");
+        const docs = await new Promise((resolve, reject) => {
+            const tx = db.transaction("documents", "readonly");
+            const store = tx.objectStore("documents");
+            const getAllReq = store.getAll();
+            getAllReq.onsuccess = e => resolve(e.target.result);
+            getAllReq.onerror = e => reject("فشل قراءة الملفات من قاعدة البيانات: " + e.target.error);
+        });
+
+        // 3. إنشاء كائن ZIP
+        const zip = new JSZip();
+
+        // 4. إضافة بيانات المستخدمين من localStorage
+        const usersData = localStorage.getItem("users") || "[]";
+        zip.file("users.json", usersData);
+
+        // 5. إضافة بيانات الإعدادات من localStorage
+        const settingsData = localStorage.getItem("settings") || "{}";
+        zip.file("settings.json", settingsData);
+        
+        // 6. إضافة بيانات السجل (logs) من localStorage
+        const logsData = localStorage.getItem("logs") || "[]";
+        zip.file("logs.json", logsData);
+
+        // 7. إنشاء بيانات وصفية للملفات (metadata)
+        const metadata = docs.map(doc => ({
+            id: doc.id,
+            title: doc.title,
+            keywords: doc.keywords,
+            date: doc.date,
+            // التأكد من وجود اسم للملف، وإلا نستخدم اسمًا افتراضيًا
+            fileName: doc.file ? doc.file.name : `file_${doc.id}.pdf`
+        }));
+        zip.file("documents.json", JSON.stringify(metadata, null, 2));
+
+        // 8. إضافة ملفات PDF الفعلية إلى مجلد داخل الـ ZIP
+        statusDiv.innerHTML = `⏳ جارِ ضغط ملفات PDF (عدد ${docs.length})...`;
+        console.log(`جارِ ضغط ملفات PDF (عدد ${docs.length})...`);
+        const pdfFolder = zip.folder("pdf");
+        for (const doc of docs) {
+            if (doc.file && doc.file instanceof Blob) {
+                // استخدام نفس اسم الملف من البيانات الوصفية
+                const fileName = doc.file.name || `file_${doc.id}.pdf`;
+                pdfFolder.file(fileName, doc.file);
+            }
+        }
+
+        // 9. توليد ملف الـ ZIP النهائي وتحميله
+        statusDiv.innerHTML = "⏳ جارِ إنشاء ملف التحميل...";
+        console.log("جارِ إنشاء ملف التحميل...");
+        const content = await zip.generateAsync({
+            type: "blob",
+            compression: "DEFLATE",
+            compressionOptions: {
+                level: 9 // أعلى مستوى ضغط
+            }
+        });
+
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(content);
+        a.download = `ArchiveBackup_${new Date().toISOString().slice(0, 10)}.zip`; // اسم ملف ديناميكي مع التاريخ
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        statusDiv.innerHTML = "✅ اكتمل التصدير بنجاح!";
+        console.log("اكتمل التصدير بنجاح!");
+
+    } catch (error) {
+        statusDiv.innerHTML = `❌ فشل التصدير: ${error}`;
+        console.error("فشل التصدير:", error);
+        alert(`حدث خطأ أثناء التصدير: ${error}`);
+    }
+}
+
+
+
+/* ======================================================
+   الثيم
+====================================================== */
+function applyTheme() {
+  document.body.setAttribute("data-theme", localStorage.getItem("theme") || "dark");
+}
+applyTheme();
+
+function toggleTheme() {
+  let t = localStorage.getItem("theme") || "dark";
+  localStorage.setItem("theme", t === "dark" ? "light" : "dark");
+  applyTheme();
+}
+
+
+
+/* ======================================================
+   خروج
+====================================================== */
+function logout() {
+  localStorage.removeItem("loggedIn");
+  location.href = "login.html";
+}
+
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+</body>
+</html>
+

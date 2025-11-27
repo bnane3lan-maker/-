@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>إضافة ملف جديد</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<!-- حماية الصفحة -->
+<script>
+if (localStorage.getItem("loggedIn") !== "yes") location.href = "login.html";
+
+var currentUser = JSON.parse(localStorage.getItem("currentUser"));
+if (currentUser.role !== "moderator" && currentUser.role !== "admin") {
+    alert("غير مسموح بالدخول إلا للمشرف أو المدير");
+    location.href = "index.html";
+}
+</script>
+
+<header class="site-header">
+  <div class="header-inner">
+
+    <img src="500096482_683111491124982_5340578279820277879_n.jpg" class="logo">
+
+    <div class="title-area">
+      <div class="faculty-name">كلية الدعوة وأصول الدين</div>
+      <div class="system-name">منظومة الأرشفة الإلكترونية</div>
+    </div>
+
+    <nav class="top-nav">
+      <a href="index.html" class="nav-btn">الرئيسية</a>
+
+      <a href="add.html" class="nav-btn active">إضافة ملف</a>
+
+      <script>
+      if (currentUser.role === "admin") {
+        document.write(`
+          <a href="users.html" class="nav-btn">إدارة المستخدمين</a>
+          <a href="logs.html" class="nav-btn">السجل</a>
+          <a href="import.html" class="nav-btn">استيراد المنظومة</a>
+          <button class="nav-btn" onclick="exportFullSystem()">📦 تصدير المنظومة</button>
+        `);
+      }
+      </script>
+
+      <button class="nav-btn" onclick="toggleTheme()">🌓 وضع الخلفية</button>
+      <button class="nav-btn" onclick="logout()">خروج</button>
+    </nav>
+
+  </div>
+</header>
+
+<div class="page-wrapper">
+
+    <!-- مربع الإدخال -->
+    <div class="box input-box">
+
+        <h2 class="box-title">إضافة ملف جديد</h2>
+
+   <label>ملف PDF</label>
+        <input id="docFile" type="file" accept="application/pdf">
+ 
+       <label>الرقم الإشاري</label>
+        <input id="docTitle" type="text">
+
+        <label>الكلمات المفتاحية</label>
+        <input id="docKeywords" type="text">
+
+
+        <label>مخزّن في ملف</label>
+        <input id="foldersave" type="text">
+
+
+        <label>التاريخ</label>
+        <input id="docDate" type="date">
+
+     
+
+<button class="btn save-btn" onclick="addFile()">
+            💾 حفظ الملف
+        </button>
+
+        <p id="status" class="error-msg"></p>
+
+    </div>
+
+    <!-- مربع المعاينة -->
+    <div class="box preview-box">
+
+        <h2 class="box-title">📄 المعاينة</h2>
+
+        <iframe id="pdfPreview" class="pdf-frame"></iframe>
+
+    </div>
+
+</div>
+
+</main>
+
+<footer class="site-footer">
+© كلية الدعوة وأصول الدين
+</footer>
+
+
+<script>
+
+document.getElementById("docFile").addEventListener("change", function () {
+    let file = this.files[0];
+
+    if (!file) return;
+
+    if (file.type !== "application/pdf") {
+        document.getElementById("pdfPreview").src = "";
+        alert("⚠ يرجى اختيار ملف PDF فقط");
+        return;
+    }
+
+    let url = URL.createObjectURL(file);
+    document.getElementById("pdfPreview").src = url;
+});
+
+
+// =====================
+//  IndexedDB
+// =====================
+let db;
+let req = indexedDB.open("ArchiveDB", 1);
+
+req.onupgradeneeded = function(e) {
+  db = e.target.result;
+  if (!db.objectStoreNames.contains("documents")) {
+    let store = db.createObjectStore("documents", { keyPath:"id", autoIncrement:true });
+    store.createIndex("title", "title");
+    store.createIndex("keywords", "keywords");
+  }
+};
+
+req.onsuccess = e => db = e.target.result;
+
+// =====================
+//   حفظ ملف جديد
+// =====================
+function addFile() {
+
+  let title = document.getElementById("docTitle").value.trim();
+  let keywords = document.getElementById("docKeywords").value.trim();
+  let date = document.getElementById("docDate").value;
+  let file = document.getElementById("docFile").files[0];
+
+  if (!title || !keywords || !date || !file) {
+    document.getElementById("status").innerHTML = "❗ الرجاء تعبئة جميع البيانات";
+    return;
+  }
+
+  let doc = { title, keywords, date, file };
+
+  let tx = db.transaction("documents", "readwrite");
+  tx.objectStore("documents").add(doc);
+
+  tx.oncomplete = function() {
+    document.getElementById("status").innerHTML = "✔ تم حفظ الملف بنجاح";
+
+    document.getElementById("docTitle").value = "";
+    document.getElementById("docKeywords").value = "";
+    document.getElementById("docDate").value = "";
+    document.getElementById("docFile").value = "";
+    document.getElementById("pdfPreview").src = "";
+  };
+}
+
+// =====================
+//   تصدير كامل المنظومة (للمدير)
+// =====================
+async function exportFullSystem() {
+  let zip = new JSZip();
+
+  // المستخدمين
+  let users = localStorage.getItem("users") || "[]";
+  zip.file("users.json", users);
+
+  // الملفات
+  const tx = db.transaction("documents", "readonly");
+  const req = tx.objectStore("documents").getAll();
+
+  req.onsuccess = async function(e) {
+    let docs = e.target.result;
+
+    let meta = docs.map(doc => ({
+      id: doc.id,
+      title: doc.title,
+      keywords: doc.keywords,
+      date: doc.date,
+      fileName: doc.file.name
+    }));
+
+    zip.file("documents.json", JSON.stringify(meta, null, 2));
+
+    for (let doc of docs) {
+      zip.file("pdf/" + doc.file.name, doc.file);
+    }
+
+    let blob = await zip.generateAsync({type:"blob"});
+    let a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ArchiveSystemBackup.zip";
+    a.click();
+  };
+}
+
+// =====================
+//   الثيم
+// =====================
+function applyTheme() {
+  let theme = localStorage.getItem("theme") || "dark";
+  document.body.setAttribute("data-theme", theme);
+}
+applyTheme();
+
+function toggleTheme() {
+  let theme = localStorage.getItem("theme") || "dark";
+  theme = (theme === "dark") ? "light" : "dark";
+  localStorage.setItem("theme", theme);
+  applyTheme();
+}
+
+// =====================
+//   خروج
+// =====================
+function logout() {
+  localStorage.removeItem("loggedIn");
+  location.href = "login.html";
+}
+</script>
+
+</body>
+</html>

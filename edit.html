@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>تعديل ملف</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<script>
+// حماية الصفحة
+if (localStorage.getItem("loggedIn") !== "yes") location.href = "login.html";
+
+var currentUser = JSON.parse(localStorage.getItem("currentUser"));
+if (currentUser.role !== "admin") {
+    alert("غير مسموح إلا للمدير");
+    location.href = "index.html";
+}
+</script>
+
+<header class="site-header">
+  <div class="header-inner">
+
+    <img src="500096482_683111491124982_5340578279820277879_n.jpg" class="logo">
+
+    <div class="title-area">
+      <div class="faculty-name">كلية الدعوة وأصول الدين</div>
+      <div class="system-name">منظومة الأرشفة الإلكترونية</div>
+    </div>
+
+    <nav class="top-nav">
+      <a href="index.html" class="nav-btn">الرئيسية</a>
+      <a href="add.html" class="nav-btn">إضافة ملف</a>
+       <script>
+      if (currentUser.role === "admin") {
+        document.write(`
+          <a href="users.html" class="nav-btn">إدارة المستخدمين</a>
+          <a href="logs.html" class="nav-btn">السجل</a>
+          <a href="import.html" class="nav-btn">استيراد المنظومة</a>
+          <button class="nav-btn" onclick="exportFullSystem()">📦 تصدير المنظومة</button>
+        `);
+        document.write(`<a href="settings.html" class="nav-btn">الإعدادات</a>`);     
+ }
+      </script>
+      <button class="nav-btn" onclick="toggleTheme()">🌓 وضع الخلفية</button>
+      <button class="nav-btn" onclick="logout()">خروج</button>
+    </nav>
+
+  </div>
+</header>
+
+<main class="content">
+
+<div class="container">
+
+  <h2>✏ تعديل ملف</h2>
+
+  <button onclick="location.href='index.html'" 
+          class="btn" 
+          style="background:#f4c300;color:#000;margin:15px 0;">
+    ⬅ العودة إلى الرئيسية
+  </button>
+
+  <label>عنوان الملف:</label>
+  <input id="title">
+
+  <label>الكلمات المفتاحية:</label>
+  <input id="keywords">
+
+  <label>تاريخ الإضافة:</label>
+  <input type="date" id="date">
+
+  <label>تغيير ملف PDF (اختياري):</label>
+  <input type="file" id="fileInput" accept="application/pdf">
+
+  <button class="btn" onclick="saveEdit()" style="width:100%;margin-top:20px;">
+    💾 حفظ التعديلات
+  </button>
+
+  <p id="status" style="margin-top:12px;font-weight:bold;"></p>
+
+</div>
+
+</main>
+
+<footer class="site-footer">
+© كلية الدعوة وأصول الدين
+</footer>
+
+<script>
+let db;
+let fileId;
+
+// -------------------------
+// قراءة ID من الرابط
+// -------------------------
+const params = new URLSearchParams(location.search);
+fileId = parseInt(params.get("id"));
+
+// -------------------------
+// فتح قاعدة البيانات
+// -------------------------
+let req = indexedDB.open("ArchiveDB", 1);
+
+req.onsuccess = e => {
+  db = e.target.result;
+  loadFile();
+};
+
+// -------------------------
+// تحميل بيانات الملف
+// -------------------------
+function loadFile() {
+  let tx = db.transaction("documents", "readonly");
+  tx.objectStore("documents").get(fileId).onsuccess = e => {
+    let doc = e.target.result;
+
+    document.getElementById("title").value = doc.title;
+    document.getElementById("keywords").value = doc.keywords;
+    document.getElementById("date").value = doc.date;
+  };
+}
+
+// -------------------------
+// حفظ التعديلات
+// -------------------------
+function saveEdit() {
+  let newTitle = document.getElementById("title").value.trim();
+  let newKeywords = document.getElementById("keywords").value.trim();
+  let newDate = document.getElementById("date").value;
+  let newFile = document.getElementById("fileInput").files[0];
+
+  if (!newTitle || !newKeywords || !newDate) {
+    document.getElementById("status").innerHTML = "❗ يرجى تعبئة الحقول";
+    return;
+  }
+
+  let tx = db.transaction("documents", "readwrite");
+  let store = tx.objectStore("documents");
+
+  store.get(fileId).onsuccess = e => {
+    let doc = e.target.result;
+
+    doc.title = newTitle;
+    doc.keywords = newKeywords;
+    doc.date = newDate;
+
+    if (newFile) doc.file = newFile;
+
+    store.put(doc);
+
+    tx.oncomplete = () => {
+      document.getElementById("status").innerHTML = "✔ تم حفظ التعديلات";
+    };
+  };
+}
+
+// -------------------------
+// ثيم
+// -------------------------
+function applyTheme() {
+  let theme = localStorage.getItem("theme") || "dark";
+  document.body.setAttribute("data-theme", theme);
+}
+applyTheme();
+
+function toggleTheme() {
+  let theme = localStorage.getItem("theme") || "dark";
+  theme = (theme === "dark") ? "light" : "dark";
+  localStorage.setItem("theme", theme);
+  applyTheme();
+}
+
+// -------------------------
+// خروج
+// -------------------------
+function logout() {
+  localStorage.removeItem("loggedIn");
+  location.href = "login.html";
+}
+</script>
+
+</body>
+</html>

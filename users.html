@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>إدارة المستخدمين</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+
+<style>
+.page-box {
+  background: var(--card-bg);
+  border: 2px solid #f4c300;
+  padding: 20px;
+  border-radius: 15px;
+  max-width: 650px;
+  margin: 40px auto;
+}
+
+.page-box h2 {
+  color: #f4c300;
+  margin-bottom: 20px;
+}
+
+input, select {
+  width: 100%;
+  padding: 10px;
+  margin: 8px 0;
+  border-radius: 8px;
+  border: 1px solid #aaa;
+  font-size: 15px;
+}
+
+.user-card {
+  background: var(--card-bg);
+  border: 1px solid #f4c300;
+  padding: 15px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
+.btn-delete {
+  background: #d9534f;
+  color: white;
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 8px;
+}
+
+.btn-edit {
+  background: #4a90e2;
+  color: white;
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 8px;
+}
+</style>
+</head>
+
+<body>
+
+<script>
+// حماية الصفحة
+if (localStorage.getItem("loggedIn") !== "yes")
+  location.href = "login.html";
+
+var currentUser = JSON.parse(localStorage.getItem("currentUser"));
+if (currentUser.role !== "admin") {
+  alert("غير مسموح إلا للمدير بالدخول هنا");
+  location.href = "index.html";
+}
+</script>
+
+<header class="site-header">
+  <div class="header-inner">
+
+    <img src="500096482_683111491124982_5340578279820277879_n.jpg" class="logo">
+
+    <div class="title-area">
+      <div class="faculty-name">كلية الدعوة وأصول الدين</div>
+      <div class="system-name">إدارة المستخدمين</div>
+    </div>
+
+    <nav class="top-nav">
+      <a href="index.html" class="nav-btn">الرئيسية</a>
+      <a href="users.html" class="nav-btn">إدارة المستخدمين</a>
+      <a href="logs.html" class="nav-btn">السجل</a>
+      <a href="settings.html" class="nav-btn">الإعدادات</a>
+      <button class="nav-btn" onclick="toggleTheme()">🌓 وضع الخلفية</button>
+      <button class="nav-btn" onclick="logout()">خروج</button>
+    </nav>
+
+  </div>
+</header>
+
+<main class="content">
+
+<div class="page-box">
+
+<h2>إضافة مستخدم جديد</h2>
+
+<input type="text" id="username" placeholder="اسم المستخدم">
+<input type="password" id="password" placeholder="كلمة المرور">
+
+<select id="role">
+  <option value="user">مستخدم عادي</option>
+  <option value="mod">مشرف</option>
+  <option value="admin">مدير</option>
+</select>
+
+<button class="btn" onclick="addUser()">➕ إضافة المستخدم</button>
+
+<hr style="margin: 25px 0;">
+
+<h2>قائمة المستخدمين</h2>
+<div id="usersList"></div>
+
+</div>
+
+</main>
+
+<footer class="site-footer">
+© كلية الدعوة وأصول الدين
+</footer>
+
+<script>
+// ==================================
+//   دوال المستخدمين
+// ==================================
+function getUsers() {
+  let u = JSON.parse(localStorage.getItem("users") || "[]");
+
+  // حذف المستخدمين التالفين
+  u = u.filter(x => x && x.username && x.password && x.role);
+
+  return u;
+}
+
+function saveUsers(list) {
+  localStorage.setItem("users", JSON.stringify(list));
+}
+
+function addUser() {
+
+  let u = document.getElementById("username").value.trim();
+  let p = document.getElementById("password").value.trim();
+  let r = document.getElementById("role").value;
+
+  if (!u || !p) {
+    alert("يرجى ملء جميع الحقول");
+    return;
+  }
+
+  let users = getUsers();
+
+  // منع تكرار الاسم
+  if (users.find(x => x.username === u)) {
+    alert("اسم المستخدم موجود مسبقًا");
+    return;
+  }
+
+  users.push({ username: u, password: p, role: r });
+
+  saveUsers(users);
+  loadUsers();
+
+  document.getElementById("username").value = "";
+  document.getElementById("password").value = "";
+}
+
+// ==================================
+//   حذف المستخدم
+// ==================================
+function deleteUser(name) {
+
+  if (name === "admin") {
+    alert("لا يمكن حذف المدير الأساسي!");
+    return;
+  }
+
+  if (!confirm("هل أنت متأكد من الحذف؟")) return;
+
+  let users = getUsers();
+  users = users.filter(u => u.username !== name);
+
+  saveUsers(users);
+  loadUsers();
+}
+
+// ==================================
+//   تحميل المستخدمين
+// ==================================
+function loadUsers() {
+
+  let users = getUsers();
+  let box = document.getElementById("usersList");
+
+  box.innerHTML = "";
+
+  users.forEach(u => {
+    box.innerHTML += `
+      <div class="user-card">
+        <b>الاسم:</b> ${u.username}<br>
+        <b>الدور:</b> ${u.role}<br>
+
+        ${
+          u.username === "admin"
+          ? `<button class="btn-edit" onclick="alert('لا يمكن تعديل المدير الأساسي')">🔒 تعديل</button>`
+          : `<button class="btn-edit" onclick="editUser('${u.username}')">✏ تعديل</button>`
+        }
+
+        ${
+          u.username === "admin"
+          ? `<button class="btn-delete" disabled>🚫 حذف</button>`
+          : `<button class="btn-delete" onclick="deleteUser('${u.username}')">🗑 حذف</button>`
+        }
+      </div>
+    `;
+  });
+}
+
+loadUsers();
+
+
+// ==================================
+//  تعديل مستخدم
+// ==================================
+function editUser(name) {
+
+  let users = getUsers();
+  let u = users.find(x => x.username === name);
+
+  let newPass = prompt("أدخل كلمة المرور الجديدة:", u.password);
+  if (!newPass) return;
+
+  u.password = newPass;
+
+  saveUsers(users);
+  loadUsers();
+}
+
+// ==================================
+//  الثيم
+// ==================================
+function toggleTheme() {
+  let t = localStorage.getItem("theme") || "dark";
+  localStorage.setItem("theme", t === "dark" ? "light" : "dark");
+  applyTheme();
+}
+
+function applyTheme() {
+  document.body.setAttribute("data-theme", localStorage.getItem("theme") || "dark");
+}
+applyTheme();
+
+// ==================================
+// تسجيل خروج
+// ==================================
+function logout() {
+  localStorage.removeItem("loggedIn");
+  location.href = "login.html";
+}
+</script>
+
+</body>
+</html>
